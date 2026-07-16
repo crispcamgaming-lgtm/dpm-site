@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Roster | Deutsch Paramilitary</title>
+<link rel="icon" href="/assets/logo.png">
+<link rel="stylesheet" href="/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+<div id="nav-placeholder"></div>
+
+<section>
+  <div class="wrap">
+    <div class="roster-top">
+      <div>
+        <h1>ROSTER</h1>
+        <div class="sub" id="member-count">Loading members&hellip;</div>
+      </div>
+      <input class="roster-search" id="search" placeholder="Search name or rank...">
+    </div>
+
+    <div class="roster-layout" style="margin-top:30px;">
+      <div class="roster-side" id="jumpnav"></div>
+      <div id="roster-content">
+        <div class="loading">Loading roster&hellip;</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div id="footer-placeholder"></div>
+<script src="/partials.js"></script>
+<script>
+renderNav('roster'); renderFooter();
+
+let ROSTER = null;
+
+function badgeEl(text){
+  return `<div class="badge">${text ? text : '&mdash;'}</div>`;
+}
+
+function commandCard(seat){
+  const vacant = !seat.member;
+  const loa = seat.status === 'LOA';
+  return `
+    <div class="rcard command ${vacant ? 'vacant' : ''}">
+      ${badgeEl(seat.rankNumber)}
+      <div class="info">
+        <div class="name">${vacant ? 'Vacant' : seat.member}${loa ? ' <span style="color:var(--accent);font-size:10px;">(LOA)</span>' : ''}</div>
+        <div class="rank">${seat.rankName}</div>
+      </div>
+    </div>`;
+}
+
+function memberCard(rankName, m){
+  const loa = m.status === 'LOA';
+  return `
+    <div class="rcard">
+      ${badgeEl(m.badge)}
+      <div class="info">
+        <div class="name">${m.name}${loa ? ' <span style="color:var(--accent);font-size:10px;">(LOA)</span>' : ''}</div>
+        <div class="rank">${rankName}</div>
+      </div>
+    </div>`;
+}
+
+function emptyRankCard(){
+  return `<div class="rcard vacant"><div class="badge">&mdash;</div><div class="info"><div class="name">No members yet</div></div></div>`;
+}
+
+function render(filter){
+  const q = (filter || '').trim().toLowerCase();
+  const content = document.getElementById('roster-content');
+  const nav = document.getElementById('jumpnav');
+  let html = '';
+  let navHtml = '';
+  let total = 0;
+
+  // COMMAND
+  const cmdSeats = ROSTER.command.filter(s =>
+    !q || (s.member || 'vacant').toLowerCase().includes(q) || s.rankName.toLowerCase().includes(q)
+  );
+  if (cmdSeats.length){
+    total += cmdSeats.filter(s => s.member).length;
+    html += `<div class="tier-title" id="tier-command"><span>COMMAND</span><span class="count">${ROSTER.command.filter(s=>s.member).length}/${ROSTER.command.length}</span></div>`;
+    html += `<div class="roster-grid">${cmdSeats.map(commandCard).join('')}</div>`;
+    navHtml += `<a href="#tier-command"><span>Command</span><span class="count">${ROSTER.command.filter(s=>s.member).length}/${ROSTER.command.length} filled</span></a>`;
+  }
+
+  // OFFICERS
+  ROSTER.officers.forEach((group, i) => {
+    const members = group.members.filter(m => !q || m.name.toLowerCase().includes(q) || group.rankName.toLowerCase().includes(q));
+    if (q && !members.length) return; // hide empty ranks only while actively searching
+    total += members.length;
+    const id = `tier-officer-${i}`;
+    html += `<div class="tier-title" id="${id}"><span>${group.rankName.toUpperCase()}</span><span class="count">${members.length}</span></div>`;
+    html += `<div class="roster-grid">${members.length ? members.map(m => memberCard(group.rankName, m)).join('') : emptyRankCard()}</div>`;
+    navHtml += `<a href="#${id}"><span>${group.rankName}</span><span class="count">${members.length}</span></a>`;
+  });
+
+  // ENLISTED
+  ROSTER.enlisted.forEach((group, i) => {
+    const members = group.members.filter(m => !q || m.name.toLowerCase().includes(q) || group.rankName.toLowerCase().includes(q));
+    if (q && !members.length) return; // hide empty ranks only while actively searching
+    total += members.length;
+    const id = `tier-enlisted-${i}`;
+    html += `<div class="tier-title" id="${id}"><span>${group.rankName.toUpperCase()}</span><span class="count">${members.length}</span></div>`;
+    html += `<div class="roster-grid">${members.length ? members.map(m => memberCard(group.rankName, m)).join('') : emptyRankCard()}</div>`;
+    navHtml += `<a href="#${id}"><span>${group.rankName}</span><span class="count">${members.length}</span></a>`;
+  });
+
+  if (!html) html = `<div class="loading">No matches found.</div>`;
+
+  content.innerHTML = html;
+  nav.innerHTML = navHtml || '<div class="loading" style="padding:0;">No ranks yet</div>';
+  document.getElementById('member-count').textContent = `${total} member${total === 1 ? '' : 's'} shown`;
+}
+
+async function load(){
+  try {
+    const r = await fetch('/api/roster');
+    const data = await r.json();
+    ROSTER = data;
+    if (data.error === 'not_configured') {
+      document.getElementById('member-count').innerHTML =
+        `Live roster isn't connected yet - <a href="#" style="color:var(--accent);">see setup notes in api/roster.js</a>`;
+    }
+    render('');
+    document.getElementById('search').addEventListener('input', (e) => render(e.target.value));
+  } catch (err) {
+    document.getElementById('roster-content').innerHTML = `<div class="err">Couldn't load the roster right now. Please refresh.</div>`;
+  }
+}
+load();
+</script>
+</body>
+</html>

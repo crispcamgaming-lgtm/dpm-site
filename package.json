@@ -1,0 +1,9 @@
+{
+  "name": "dpm-website",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Deutsch Paramilitary public website - home/about/recruitment/roster, roster wired to a live Google Sheet.",
+  "engines": {
+    "node": ">=18"
+  }
+}

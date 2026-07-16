@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin | Deutsch Paramilitary</title>
+<link rel="icon" href="/assets/logo.png">
+<link rel="stylesheet" href="/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+<div id="nav-placeholder"></div>
+
+<section style="padding-bottom:0;">
+  <div class="wrap">
+    <div class="eyebrow" style="display:flex;">STAFF ONLY</div>
+    <h1 style="font-size:36px;margin:0 0 10px;">ADMIN DASHBOARD</h1>
+    <p style="color:var(--muted);max-width:600px;">Live snapshot of the org, pulled straight from the same sheet <code style="background:var(--card);border:1px solid var(--border);padding:2px 6px;">/website roster</code> commands write to.</p>
+    <p style="color:var(--muted);font-size:13px;">Logged in as <strong style="color:var(--text);">{{USERNAME}}</strong> &middot; <a href="/api/logout" style="color:var(--accent);">Log out</a></p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="admin-grid" id="stat-cards">
+      <div class="stat-card"><div class="big">&hellip;</div><div class="small">LOADING</div></div>
+      <div class="stat-card"><div class="big">&hellip;</div><div class="small">LOADING</div></div>
+      <div class="stat-card"><div class="big">&hellip;</div><div class="small">LOADING</div></div>
+      <div class="stat-card"><div class="big">&hellip;</div><div class="small">LOADING</div></div>
+    </div>
+
+    <div class="admin-2col">
+      <div>
+        <div class="tier-title"><span>COMMAND SEAT STATUS</span></div>
+        <div id="command-status"></div>
+
+        <div class="tier-title" style="margin-top:40px;"><span>ON LOA</span></div>
+        <div class="loa-list" id="loa-list"><div class="loading">Loading&hellip;</div></div>
+      </div>
+
+      <div>
+        <div class="tier-title"><span>QUICK COMMAND REFERENCE</span></div>
+        <div class="card" style="clip-path:none;">
+          <div class="cmd-row"><code>/website roster onboard</code><span class="desc">Add a member at a given rank</span></div>
+          <div class="cmd-row"><code>/website roster move</code><span class="desc">Change a member's rank</span></div>
+          <div class="cmd-row"><code>/website roster loa</code><span class="desc">Mark a member on LOA</span></div>
+          <div class="cmd-row"><code>/website roster return</code><span class="desc">Clear LOA, back to active</span></div>
+          <div class="cmd-row"><code>/website roster remove</code><span class="desc">Remove a member, opens their seat</span></div>
+        </div>
+        <div class="admin-note">You're only seeing this because your Discord account has an allowed admin role or is individually allowlisted. Manage who has access via <code>ADMIN_ROLE_IDS</code> / <code>ADMIN_USER_IDS</code> in Vercel's environment variables.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div id="footer-placeholder"></div>
+<script src="/partials.js"></script>
+<script>
+renderNav(''); renderFooter();
+
+async function load(){
+  try{
+    const r = await fetch('/api/roster');
+    const data = await r.json();
+
+    const cmdFilled = data.command.filter(s => s.member).length;
+    const cmdTotal = data.command.length;
+    const officerCount = data.officers.reduce((n,g)=>n+g.members.length,0);
+    const enlistedCount = data.enlisted.reduce((n,g)=>n+g.members.length,0);
+    const totalMembers = cmdFilled + officerCount + enlistedCount;
+
+    const allMembers = [
+      ...data.command.filter(s=>s.member).map(s=>({name:s.member,rank:s.rankName,status:s.status})),
+      ...data.officers.flatMap(g=>g.members.map(m=>({name:m.name,rank:g.rankName,status:m.status}))),
+      ...data.enlisted.flatMap(g=>g.members.map(m=>({name:m.name,rank:g.rankName,status:m.status}))),
+    ];
+    const loaMembers = allMembers.filter(m => m.status === 'LOA');
+
+    document.getElementById('stat-cards').innerHTML = `
+      <div class="stat-card"><div class="big">${totalMembers}</div><div class="small">TOTAL MEMBERS</div></div>
+      <div class="stat-card">
+        <div class="big">${cmdFilled}/${cmdTotal}</div><div class="small">COMMAND SEATS FILLED</div>
+        <div class="bar-track"><div class="bar-fill" style="width:${(cmdFilled/cmdTotal*100).toFixed(0)}%"></div></div>
+      </div>
+      <div class="stat-card"><div class="big">${officerCount + enlistedCount}</div><div class="small">OFFICERS &amp; ENLISTED</div></div>
+      <div class="stat-card"><div class="big" style="color:${loaMembers.length ? 'var(--accent)' : 'inherit'}">${loaMembers.length}</div><div class="small">CURRENTLY ON LOA</div></div>
+    `;
+
+    document.getElementById('command-status').innerHTML = `<div class="roster-grid">${
+      data.command.map(s => `
+        <div class="rcard command ${s.member ? '' : 'vacant'}">
+          <div class="badge">${s.rankNumber}</div>
+          <div class="info">
+            <div class="name">${s.member || 'Vacant'}${s.status==='LOA' ? ' <span style="color:var(--accent);font-size:10px;">(LOA)</span>' : ''}</div>
+            <div class="rank">${s.rankName}</div>
+          </div>
+        </div>`).join('')
+    }</div>`;
+
+    document.getElementById('loa-list').innerHTML = loaMembers.length
+      ? loaMembers.map(m => `
+          <div class="rcard"><div class="badge">&mdash;</div><div class="info"><div class="name">${m.name}</div><div class="rank">${m.rank}</div></div></div>
+        `).join('')
+      : `<div class="loading" style="padding:20px 0;">Nobody's currently on LOA.</div>`;
+
+  } catch(err){
+    document.getElementById('stat-cards').innerHTML = `<div class="err">Couldn't load live data. Check ROSTER_SHEET_ID is set.</div>`;
+  }
+}
+load();
+</script>
+</body>
+</html>

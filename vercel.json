@@ -1,0 +1,9 @@
+{
+  "rewrites": [
+    { "source": "/about", "destination": "/about.html" },
+    { "source": "/recruitment", "destination": "/recruitment.html" },
+    { "source": "/roster", "destination": "/roster.html" },
+    { "source": "/login-required", "destination": "/login-required.html" },
+    { "source": "/admin", "destination": "/api/admin" }
+  ]
+}
