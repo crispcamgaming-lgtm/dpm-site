@@ -41,19 +41,6 @@ function badgeEl(text){
   return `<div class="badge">${text ? text : '&mdash;'}</div>`;
 }
 
-function commandCard(seat){
-  const vacant = !seat.member;
-  const loa = seat.status === 'LOA';
-  return `
-    <div class="rcard command ${vacant ? 'vacant' : ''}">
-      ${badgeEl(seat.rankNumber)}
-      <div class="info">
-        <div class="name">${vacant ? 'Vacant' : seat.member}${loa ? ' <span style="color:var(--accent);font-size:10px;">(LOA)</span>' : ''}</div>
-        <div class="rank">${seat.rankName}</div>
-      </div>
-    </div>`;
-}
-
 function memberCard(rankName, m){
   const loa = m.status === 'LOA';
   return `
@@ -79,15 +66,15 @@ function render(filter){
   let total = 0;
 
   // COMMAND
-  const cmdSeats = ROSTER.command.filter(s =>
-    !q || (s.member || 'vacant').toLowerCase().includes(q) || s.rankName.toLowerCase().includes(q)
-  );
-  if (cmdSeats.length){
-    total += cmdSeats.filter(s => s.member).length;
-    html += `<div class="tier-title" id="tier-command"><span>COMMAND</span><span class="count">${ROSTER.command.filter(s=>s.member).length}/${ROSTER.command.length}</span></div>`;
-    html += `<div class="roster-grid">${cmdSeats.map(commandCard).join('')}</div>`;
-    navHtml += `<a href="#tier-command"><span>Command</span><span class="count">${ROSTER.command.filter(s=>s.member).length}/${ROSTER.command.length} filled</span></a>`;
-  }
+  ROSTER.command.forEach((group, i) => {
+    const members = group.members.filter(m => !q || m.name.toLowerCase().includes(q) || group.rankName.toLowerCase().includes(q));
+    if (q && !members.length) return; // hide empty ranks only while actively searching
+    total += members.length;
+    const id = `tier-command-${i}`;
+    html += `<div class="tier-title" id="${id}"><span>${group.rankName.toUpperCase()}</span><span class="count">${members.length}/${group.capacity}</span></div>`;
+    html += `<div class="roster-grid">${members.length ? members.map(m => memberCard(group.rankName, m)).join('') : emptyRankCard()}</div>`;
+    navHtml += `<a href="#${id}"><span>${group.rankName}</span><span class="count">${members.length}/${group.capacity}</span></a>`;
+  });
 
   // OFFICERS
   ROSTER.officers.forEach((group, i) => {
@@ -95,9 +82,9 @@ function render(filter){
     if (q && !members.length) return; // hide empty ranks only while actively searching
     total += members.length;
     const id = `tier-officer-${i}`;
-    html += `<div class="tier-title" id="${id}"><span>${group.rankName.toUpperCase()}</span><span class="count">${members.length}</span></div>`;
+    html += `<div class="tier-title" id="${id}"><span>${group.rankName.toUpperCase()}</span><span class="count">${members.length}/${group.capacity}</span></div>`;
     html += `<div class="roster-grid">${members.length ? members.map(m => memberCard(group.rankName, m)).join('') : emptyRankCard()}</div>`;
-    navHtml += `<a href="#${id}"><span>${group.rankName}</span><span class="count">${members.length}</span></a>`;
+    navHtml += `<a href="#${id}"><span>${group.rankName}</span><span class="count">${members.length}/${group.capacity}</span></a>`;
   });
 
   // ENLISTED
@@ -106,9 +93,9 @@ function render(filter){
     if (q && !members.length) return; // hide empty ranks only while actively searching
     total += members.length;
     const id = `tier-enlisted-${i}`;
-    html += `<div class="tier-title" id="${id}"><span>${group.rankName.toUpperCase()}</span><span class="count">${members.length}</span></div>`;
+    html += `<div class="tier-title" id="${id}"><span>${group.rankName.toUpperCase()}</span><span class="count">${members.length}/${group.capacity}</span></div>`;
     html += `<div class="roster-grid">${members.length ? members.map(m => memberCard(group.rankName, m)).join('') : emptyRankCard()}</div>`;
-    navHtml += `<a href="#${id}"><span>${group.rankName}</span><span class="count">${members.length}</span></a>`;
+    navHtml += `<a href="#${id}"><span>${group.rankName}</span><span class="count">${members.length}/${group.capacity}</span></a>`;
   });
 
   if (!html) html = `<div class="loading">No matches found.</div>`;
@@ -125,7 +112,7 @@ async function load(){
     ROSTER = data;
     if (data.error === 'not_configured') {
       document.getElementById('member-count').innerHTML =
-        `Live roster isn't connected yet - <a href="#" style="color:var(--accent);">see setup notes in api/roster.js</a>`;
+        `Live roster isn't connected yet - see the Vercel KV setup notes in api/roster-admin.js`;
     }
     render('');
     document.getElementById('search').addEventListener('input', (e) => render(e.target.value));

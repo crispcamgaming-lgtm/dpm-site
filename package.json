@@ -2,8 +2,11 @@
   "name": "dpm-website",
   "version": "1.0.0",
   "private": true,
-  "description": "Deutsch Paramilitary public website - home/about/recruitment/roster, roster wired to a live Google Sheet.",
+  "description": "Deutsch Paramilitary public website - home/about/recruitment/roster. Roster data lives in Vercel KV; the bot's /website roster commands write to it via /api/roster-admin.",
   "engines": {
     "node": ">=18"
+  },
+  "dependencies": {
+    "@vercel/kv": "^3.0.0"
   }
 }

@@ -1,15 +1,19 @@
 # Deutsch Paramilitary Website
 
-Plain static site (no build step) + one serverless function for the live roster. Deploys straight to Vercel like your authgate project.
+Plain static site (no build step) + a few serverless functions for the live roster. Deploys straight to Vercel like your authgate project.
 
 ## Pages
 - `/` — Home
 - `/about` — About / rank structure overview
 - `/recruitment` — Join steps + Discord CTA (update the invite link in `recruitment.html`)
-- `/roster` — Live roster, read straight from the same Google Sheet your Discord bot manages
+- `/roster` — Live roster, read straight from this site's own storage (Vercel KV)
 
 ## How it all connects
-Your Discord bot now has a `/website roster` command group:
+The roster now lives **entirely on this website** — no Google Sheet involved. Data sits in Vercel KV, and there are two API routes:
+- `/api/roster` — public, read-only, powers `/roster` and the admin dashboard
+- `/api/roster-admin` — the only way to write. Two things are allowed to call it: your logged-in admin session, or the bot (using `BOT_API_KEY`, see below)
+
+Your Discord bot's `/website roster` command group calls `/api/roster-admin` directly instead of touching a spreadsheet:
 
 | Command | What it does |
 |---|---|
@@ -19,34 +23,39 @@ Your Discord bot now has a `/website roster` command group:
 | `/website roster return` | Clear LOA, back to active |
 | `/website roster remove` | Remove a member, freeing their seat |
 
-Staff run these in Discord — the site never needs a redeploy, it just reads whatever's currently in the sheet (cached ~30s).
+Staff run these in Discord — the site never needs a redeploy, it just reads whatever's currently in KV (cached ~15s).
 
-**Command ranks (Chancellor → Hauptmann, 01–010)** are capped at exactly one person each — the sheet has one pre-made row per rank, and onboard/move only ever fill an existing empty row for those ranks, never create a second one.
-
-**Officer & Enlisted ranks are uncapped** — the bot creates a brand new row automatically the first time someone's onboarded into one, so there's no limit.
+**Every rank gets 50 seats by default** — Command included, not just Officer/Enlisted. Onboard/move fill the first open seat for that rank and fail once all 50 are taken. Want a specific rank to have a different cap (e.g. Chancellor limited to 1)? Edit `SLOT_OVERRIDES` in `lib/roster-data.js`.
 
 ## 1. Deploy the website to Vercel
 1. Push this folder to a new GitHub repo (or upload directly in the Vercel dashboard)
-2. In Vercel: **Add New Project** → import the repo → deploy (no build settings needed)
+2. In Vercel: **Add New Project** → import the repo → deploy (no build settings needed, `npm install` picks up `@vercel/kv` automatically)
 3. Note your production domain (Settings → Domains)
 
-## 2. One-time Google Sheet setup
-This site reads the **same spreadsheet** your bot already writes to (`ROSTER_SPREADSHEET_ID` in the bot's `.env`).
+## 2. Connect Vercel KV (replaces the old Google Sheet setup)
+1. In your Vercel project → **Storage** tab → **Create Database** → **KV**
+2. Connect it to this project when prompted — this auto-adds `KV_REST_API_URL` / `KV_REST_API_TOKEN` (and a couple other `KV_*` vars) to your environment variables
+3. Redeploy so the function picks up the new env vars
 
-1. Open that spreadsheet, add a new tab named exactly `Website`
-2. Row 1 headers, exactly: `Callsign | Name | Rank | Discord ID | Status | Region | Timezone | Date Promoted | Date Joined | Notes | Strikes`
-3. Paste in the 10 starter rows from `roster-template.csv` (already filled in with your current chain of command) — these are the fixed Command seats
-4. Make sure the bot's Google service account (the `client_email` in its service-account JSON) has **Editor** access to this spreadsheet — it already should, since it's the same sheet the bot uses for other rosters
-5. File → Share → **Publish to web** → select the `Website` sheet specifically → format **CSV** → Publish
-6. Copy the Sheet ID from the URL (between `/d/` and `/edit`)
-7. In Vercel: **Settings → Environment Variables** → add `ROSTER_SHEET_ID` = that ID → redeploy
+That's it — no spreadsheet, no service account, no header row to get wrong. The roster starts out with every rank's 50 seats empty ("Vacant"), and fills in as staff run `/website roster onboard` in Discord.
 
-Until this is done, `/roster` shows all Command seats as "Vacant" and no error — it just has nothing to read yet.
+## 3. Give the bot write access
+1. In Vercel → **Settings → Environment Variables**, add `BOT_API_KEY` — any long random string works, for example:
+   ```
+   8bbdd56225b8344beab9bd9f2d370c93cb892eced39deaca1177a295402275b7
+   ```
+   (feel free to generate your own instead with `openssl rand -hex 32`)
+2. Redeploy
+3. In the **bot's** `.env`, set:
+   - `WEBSITE_API_BASE_URL` = your production domain, e.g. `https://your-dpm-site.vercel.app` (no trailing slash)
+   - `WEBSITE_API_KEY` = the exact same value as `BOT_API_KEY` above
 
-## 3. Deploy the updated bot
-The bot changes are in `roster.py` and `bot.py` (new `/website roster` commands). Re-upload the bot folder to Discloud and redeploy like normal — no new env vars needed on the bot side, it reuses `ROSTER_SPREADSHEET_ID` and the existing service account.
+If these two values ever don't match, `/website roster` commands in Discord will fail with an "unauthorized" error — that's the first thing to check if onboarding stops working again.
 
-## 4. Set up the Admin login gate
+## 4. Deploy the updated bot
+The bot changes are in `website_roster.py` (new), `config.py`, and `bot.py`. Re-upload the bot folder to Discloud and redeploy. The bot's other rosters (DSU, DSK, CVR, Black Directive) are untouched and still use Google Sheets exactly as before — only the public website roster moved off it.
+
+## 5. Set up the Admin login gate
 `/admin` is protected by real Discord OAuth - not just a hidden URL. Only people holding an allowed role (or individually allowlisted by Discord ID) in your server can get in.
 
 **In the Discord Developer Portal** (same application as your bot):
@@ -67,11 +76,12 @@ The bot changes are in `roster.py` and `bot.py` (new `/website roster` commands)
 
 Redeploy after adding these. Then visiting `/admin` will bounce anyone not logged in to a "Login with Discord" page, verify their roles against `ADMIN_ROLE_IDS`, and only then let them see the dashboard. Sessions last 12 hours; `/api/logout` clears it early.
 
-## 5. Swap in real assets any time
+## 6. Swap in real assets any time
 - `/public/assets/logo.png` — your crest
 - `/public/assets/bg1.jpg`, `bg2.jpg`, `bg3.jpg` — hero/section backgrounds
 - Replace the placeholder Discord invite in `recruitment.html` (search for `REPLACE_WITH_YOUR_INVITE`)
 
 ## Notes
-- No npm packages, no build step for the site — static HTML/CSS/vanilla JS plus one Node serverless function
-- Reads via the Sheets "publish to web" CSV export — no API key/service account needed on the website side, only the bot needs write credentials
+- No build step for the site — static HTML/CSS/vanilla JS, plus a handful of Node serverless functions
+- Only one npm dependency (`@vercel/kv`), installed automatically on deploy
+- The bot is the only other thing with write access, via `BOT_API_KEY`/`WEBSITE_API_KEY` — the site itself never needs Google credentials

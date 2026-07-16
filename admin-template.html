@@ -15,7 +15,7 @@
   <div class="wrap">
     <div class="eyebrow" style="display:flex;">STAFF ONLY</div>
     <h1 style="font-size:36px;margin:0 0 10px;">ADMIN DASHBOARD</h1>
-    <p style="color:var(--muted);max-width:600px;">Live snapshot of the org, pulled straight from the same sheet <code style="background:var(--card);border:1px solid var(--border);padding:2px 6px;">/website roster</code> commands write to.</p>
+    <p style="color:var(--muted);max-width:600px;">Live snapshot of the org, pulled straight from the same store the <code style="background:var(--card);border:1px solid var(--border);padding:2px 6px;">/website roster</code> commands write to.</p>
     <p style="color:var(--muted);font-size:13px;">Logged in as <strong style="color:var(--text);">{{USERNAME}}</strong> &middot; <a href="/api/logout" style="color:var(--accent);">Log out</a></p>
   </div>
 </section>
@@ -63,14 +63,14 @@ async function load(){
     const r = await fetch('/api/roster');
     const data = await r.json();
 
-    const cmdFilled = data.command.filter(s => s.member).length;
-    const cmdTotal = data.command.length;
-    const officerCount = data.officers.reduce((n,g)=>n+g.members.length,0);
-    const enlistedCount = data.enlisted.reduce((n,g)=>n+g.members.length,0);
+    const cmdFilled = data.command.reduce((n,g)=>n+g.filled,0);
+    const cmdTotal = data.command.reduce((n,g)=>n+g.capacity,0);
+    const officerCount = data.officers.reduce((n,g)=>n+g.filled,0);
+    const enlistedCount = data.enlisted.reduce((n,g)=>n+g.filled,0);
     const totalMembers = cmdFilled + officerCount + enlistedCount;
 
     const allMembers = [
-      ...data.command.filter(s=>s.member).map(s=>({name:s.member,rank:s.rankName,status:s.status})),
+      ...data.command.flatMap(g=>g.members.map(m=>({name:m.name,rank:g.rankName,status:m.status}))),
       ...data.officers.flatMap(g=>g.members.map(m=>({name:m.name,rank:g.rankName,status:m.status}))),
       ...data.enlisted.flatMap(g=>g.members.map(m=>({name:m.name,rank:g.rankName,status:m.status}))),
     ];
@@ -80,19 +80,19 @@ async function load(){
       <div class="stat-card"><div class="big">${totalMembers}</div><div class="small">TOTAL MEMBERS</div></div>
       <div class="stat-card">
         <div class="big">${cmdFilled}/${cmdTotal}</div><div class="small">COMMAND SEATS FILLED</div>
-        <div class="bar-track"><div class="bar-fill" style="width:${(cmdFilled/cmdTotal*100).toFixed(0)}%"></div></div>
+        <div class="bar-track"><div class="bar-fill" style="width:${cmdTotal ? (cmdFilled/cmdTotal*100).toFixed(0) : 0}%"></div></div>
       </div>
       <div class="stat-card"><div class="big">${officerCount + enlistedCount}</div><div class="small">OFFICERS &amp; ENLISTED</div></div>
       <div class="stat-card"><div class="big" style="color:${loaMembers.length ? 'var(--accent)' : 'inherit'}">${loaMembers.length}</div><div class="small">CURRENTLY ON LOA</div></div>
     `;
 
     document.getElementById('command-status').innerHTML = `<div class="roster-grid">${
-      data.command.map(s => `
-        <div class="rcard command ${s.member ? '' : 'vacant'}">
-          <div class="badge">${s.rankNumber}</div>
+      data.command.map(g => `
+        <div class="rcard command ${g.filled ? '' : 'vacant'}">
+          <div class="badge">${g.filled}/${g.capacity}</div>
           <div class="info">
-            <div class="name">${s.member || 'Vacant'}${s.status==='LOA' ? ' <span style="color:var(--accent);font-size:10px;">(LOA)</span>' : ''}</div>
-            <div class="rank">${s.rankName}</div>
+            <div class="name">${g.members.length ? g.members.map(m=>m.name).join(', ') : 'Vacant'}</div>
+            <div class="rank">${g.rankName}</div>
           </div>
         </div>`).join('')
     }</div>`;
@@ -104,7 +104,7 @@ async function load(){
       : `<div class="loading" style="padding:20px 0;">Nobody's currently on LOA.</div>`;
 
   } catch(err){
-    document.getElementById('stat-cards').innerHTML = `<div class="err">Couldn't load live data. Check ROSTER_SHEET_ID is set.</div>`;
+    document.getElementById('stat-cards').innerHTML = `<div class="err">Couldn't load live data. Check Vercel KV is connected to this project (Storage tab).</div>`;
   }
 }
 load();
